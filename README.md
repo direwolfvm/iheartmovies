@@ -8,7 +8,7 @@ Built for two young movie fans, so it is bright, big-buttoned and fun to cross t
 - **`iheartmovies/`** — the native iPhone/iPad app (SwiftUI, Xcode project `iheartmovies.xcodeproj`).
   It talks to the same API.
 
-Live at <https://iheartmovies-650621702399.us-east4.run.app>. Only family members on the list can sign in.
+Live at <https://movies.jordaneccl.es>. Only family members on the list can sign in.
 
 Details, artwork and search come from [TMDB](https://www.themoviedb.org/).
 This product uses the TMDB API but is not endorsed or certified by TMDB.
@@ -110,10 +110,12 @@ cd web
 gcloud builds submit --config cloudbuild.yaml --project permitting-ai-helper
 ```
 
-Health URL: <https://iheartmovies-650621702399.us-east4.run.app/api/health>
+Health URL: <https://movies.jordaneccl.es/api/health> (or, bypassing the custom domain,
+<https://iheartmovies-650621702399.us-east4.run.app/api/health>)
 
 | What | Where |
 |---|---|
+| Address | `movies.jordaneccl.es`: a Cloud Run domain mapping to the service, and a `CNAME` for `movies` to `ghs.googlehosted.com.` at DreamHost. Google issues and renews the certificate. |
 | Image | Artifact Registry `cloud-run-source-deploy/iheartmovies`, tagged with the build id |
 | Runs as | `iheartmovies-runtime` (no key file). It can use the `iheartmovies` database, read this app's sign-in tenant and read one secret, nothing else. |
 | The list | Firestore database `iheartmovies`: `titles/{id}`, `series/{id}`, `meta/state`, `members/{email}` |

@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: production
-      url: https://iheartmovies-650621702399.us-east4.run.app
+      url: https://movies.jordaneccl.es
     permissions:
       contents: read
       id-token: write
