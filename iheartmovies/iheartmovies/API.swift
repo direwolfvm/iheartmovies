@@ -11,7 +11,7 @@ struct APIError: LocalizedError {
 enum API {
     static let serverKey = "serverURL"
     /// The hosted service. For local work, enter http://127.0.0.1:8710 in Settings.
-    static let defaultServer = "https://iheartmovies-650621702399.us-east4.run.app"
+    static let defaultServer = "https://movies.jordaneccl.es"
 
     static var server: String {
         let saved = UserDefaults.standard.string(forKey: serverKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
