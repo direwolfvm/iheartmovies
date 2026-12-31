@@ -6,6 +6,7 @@ struct SheetID: Identifiable, Hashable {
 
 struct ContentView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Account.self) private var account
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var status: StatusFilter = .toWatch
@@ -84,7 +85,7 @@ struct ContentView: View {
             SeriesSheet(seriesID: item.id).environment(store)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsSheet().environment(store)
+            SettingsSheet().environment(store).environment(account)
         }
     }
 
@@ -232,12 +233,31 @@ struct ContentView: View {
                 emptyCard(
                     emoji: "🔌",
                     title: "Can't find our list",
-                    text: "Make sure the I ♥ Movies server is running, then try again. The address is in Settings.",
+                    text: "Check the internet connection, then try again. A grown-up can check the address in Settings.",
                     action: ("Try again", { Task { await store.refresh() } })
                 )
             } else {
                 HStack { Spacer(); ProgressView().controlSize(.large).tint(Theme.coral); Spacer() }
                     .padding(.vertical, 60)
+            }
+        } else if store.library.titles.isEmpty {
+            if store.isSeeding {
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.large).tint(Theme.coral)
+                    Text("Getting our movies ready…")
+                        .font(.fun(.headline, .heavy))
+                        .foregroundStyle(Theme.ink2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(40)
+                .cardBackground()
+            } else {
+                emptyCard(
+                    emoji: "🎬",
+                    title: "Our list is empty",
+                    text: "Start with the family's list, or use the search box to add your first movie or show.",
+                    action: ("Load our starting list", { Task { await store.loadStartingList() } })
+                )
             }
         } else if items.isEmpty {
             switch status {

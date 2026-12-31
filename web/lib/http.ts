@@ -1,19 +1,35 @@
 import { NextResponse } from "next/server";
-import { NotFoundError } from "./store";
+import { HttpError, requireMember, type Viewer } from "./auth";
+import { NotFoundError } from "./model";
 import { TmdbError } from "./tmdb";
 
 export class BadRequest extends Error {}
 
-/** Runs a route handler and turns thrown errors into JSON responses. */
-export async function respond<T>(fn: () => T | Promise<T>): Promise<NextResponse> {
+/**
+ * Runs a route handler for a signed-in family member and turns thrown errors into JSON.
+ * Every route except /api/health and /api/config goes through here.
+ */
+export async function respond<T>(req: Request, fn: (viewer: Viewer) => T | Promise<T>): Promise<NextResponse> {
   try {
-    return NextResponse.json(await fn(), { headers: { "Cache-Control": "no-store" } });
+    const viewer = await requireMember(req);
+    return NextResponse.json(await fn(viewer), { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Something went wrong";
     const status =
-      err instanceof BadRequest ? 400 : err instanceof NotFoundError ? 404 : err instanceof TmdbError ? err.status : 500;
+      err instanceof HttpError
+        ? err.status
+        : err instanceof BadRequest
+          ? 400
+          : err instanceof NotFoundError
+            ? 404
+            : err instanceof TmdbError
+              ? err.status
+              : 500;
     if (status >= 500) console.error(err);
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json(
+      { error: status >= 500 && !(err instanceof TmdbError) ? "Something went wrong on the server." : message },
+      { status, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 /// Where the app finds the family's list.
 struct SettingsSheet: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Account.self) private var account
     @Environment(\.dismiss) private var dismiss
     @AppStorage(API.serverKey) private var serverURL = API.defaultServer
 
@@ -27,7 +28,7 @@ struct SettingsSheet: View {
                             .padding(14)
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.background))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line, lineWidth: 2))
-                        Text("This is the computer running the I ♥ Movies web app. A grown-up sets this up.")
+                        Text("Where the family's list lives. A grown-up sets this up. Reset goes back to the family's online list.")
                             .font(.system(.footnote, design: .rounded))
                             .foregroundStyle(Theme.ink2)
 
@@ -60,6 +61,26 @@ struct SettingsSheet: View {
                     .padding(18)
                     .cardBackground()
 
+                    if let email = account.signedInEmail {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Signed in")
+                                .font(.fun(.headline, .heavy))
+                                .foregroundStyle(Theme.ink)
+                            Text(email)
+                                .font(.system(.body, design: .rounded))
+                                .foregroundStyle(Theme.ink2)
+                                .textSelection(.enabled)
+                            Button("Sign out") {
+                                account.signOut()
+                                dismiss()
+                            }
+                            .buttonStyle(BigButtonStyle(color: Theme.line))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(18)
+                        .cardBackground()
+                    }
+
                     Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
                         .font(.system(.footnote, design: .rounded))
                         .foregroundStyle(Theme.ink2)
@@ -85,10 +106,17 @@ struct SettingsSheet: View {
         checking = true
         defer { checking = false }
         do {
-            _ = try await API.health(server: address.isEmpty ? API.defaultServer : address)
-            serverURL = address.isEmpty ? API.defaultServer : address
+            let target = address.isEmpty ? API.defaultServer : address
+            _ = try await API.health(server: target)
+            let changed = API.normalized(target) != API.normalized(serverURL)
+            serverURL = target
             ok = true
             result = "Connected!"
+            if changed {
+                // A different server has its own list and its own sign-in rules.
+                account.serverChanged()
+                store.reset()
+            }
             await store.refresh()
         } catch {
             ok = false

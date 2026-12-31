@@ -11,6 +11,7 @@ final class LibraryStore {
     private(set) var hasLoaded = false
     private(set) var isLoading = false
     private(set) var loadFailed = false
+    private(set) var isSeeding = false
     /// Titles in the middle of being added, by "movie-11" style id.
     private(set) var adding: Set<String> = []
     /// Titles that were just crossed off (or un-crossed) and should stay on screen for a
@@ -47,6 +48,8 @@ final class LibraryStore {
 
     func refresh() async {
         isLoading = true
+        // A first load that failed before gets its spinner back while we try again.
+        if !hasLoaded { loadFailed = false }
         defer { isLoading = false }
         do {
             let fresh = try await API.library()
@@ -58,6 +61,29 @@ final class LibraryStore {
         } catch {
             loadFailed = true
             if hasLoaded { show(error) }
+        }
+    }
+
+    /// Forgets the list, e.g. after signing out or pointing the app at another server.
+    func reset() {
+        library = .empty
+        hasLoaded = false
+        loadFailed = false
+        adding = []
+        lingering = []
+        message = nil
+    }
+
+    /// Fills an empty list with the family's starting titles, then reloads.
+    func loadStartingList() async {
+        guard !isSeeding else { return }
+        isSeeding = true
+        defer { isSeeding = false }
+        do {
+            try await API.seed()
+            await refresh()
+        } catch {
+            show(error)
         }
     }
 

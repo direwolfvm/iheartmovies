@@ -6,8 +6,9 @@ struct IHeartMoviesApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environment(store)
+                .environment(Account.shared)
                 .preferredColorScheme(.light)
                 .tint(Theme.coral)
         }

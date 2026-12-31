@@ -1112,6 +1112,71 @@ button.poster:hover {
   text-transform: uppercase;
 }
 
+/* ---------- sign-in ---------- */
+
+.page-narrow {
+  max-width: 520px;
+}
+
+.signin {
+  display: grid;
+  gap: 16px;
+  padding: 28px 24px;
+  border-radius: 30px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.signin h2 {
+  font-family: var(--font-display-stack);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.signin-lead {
+  color: var(--ink-soft);
+  margin-top: -8px;
+}
+
+.signin .field input {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1.05rem;
+}
+
+.signin-message {
+  min-height: 1.5em;
+  font-weight: 700;
+  color: var(--mint-deep);
+}
+
+.signin-message.is-bad {
+  color: var(--coral-deep);
+}
+
+.signin .big-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.signin-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.foot-account {
+  margin-top: 6px;
+}
+
+.foot-account .link-button {
+  min-height: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
 /* ---------- footer and toast ---------- */
 
 .foot {

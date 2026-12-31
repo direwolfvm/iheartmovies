@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/client";
+import { ApiError, api } from "@/lib/client";
 import {
   buildList,
   stats,
@@ -11,6 +11,7 @@ import {
   type StatusFilter,
 } from "@/lib/grouping";
 import type { Library, SearchResult, Series, Title } from "@/lib/types";
+import { Brand } from "./Brand";
 import { DetailDialog, SeriesDialog, type DetailActions } from "./dialogs";
 import { SeriesGroup, TitleRow } from "./rows";
 import { SearchPanel } from "./SearchPanel";
@@ -37,9 +38,20 @@ const EMPTY: Record<StatusFilter, string> = {
 /** How long a freshly crossed-off row stays put before it leaves the "To watch" list. */
 const LINGER_MS = 1800;
 
-export function App() {
+export function App({
+  email,
+  onSignOut,
+  onSessionEnded,
+}: {
+  /** The signed-in account, or null when the server runs locally without sign-in. */
+  email: string | null;
+  onSignOut(): void;
+  onSessionEnded(): void;
+}) {
   const [library, setLibraryState] = useState<Library | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [denied, setDenied] = useState<string | null>(null);
+  const [seeding, setSeeding] = useState(false);
   const [status, setStatus] = useState<StatusFilter>("towatch");
   const [kind, setKind] = useState<KindFilter>("all");
   const [query, setQuery] = useState("");
@@ -69,10 +81,14 @@ export function App() {
       const lib = await api.library();
       if (pending.current === 0) setLibrary(lib);
       setLoadFailed(false);
-    } catch {
+      setDenied(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return onSessionEnded();
+      // Signed in, but not allowed: an unverified email, or not on the family's list.
+      if (err instanceof ApiError && err.status === 403) return setDenied(err.message);
       if (!libraryRef.current) setLoadFailed(true);
     }
-  }, [setLibrary]);
+  }, [onSessionEnded, setLibrary]);
 
   // Stay in step with the other devices in the family.
   useEffect(() => {
@@ -101,15 +117,19 @@ export function App() {
         pending.current--;
         if (pending.current === 0) setLibrary(lib);
         return true;
-      } catch {
+      } catch (err) {
         pending.current--;
         if (before && pending.current === 0) setLibrary(before);
+        if (err instanceof ApiError && err.status === 401) {
+          onSessionEnded();
+          return false;
+        }
         say(failText, "bad");
         void refresh();
         return false;
       }
     },
-    [refresh, say, setLibrary],
+    [onSessionEnded, refresh, say, setLibrary],
   );
 
   const linger = useCallback((id: string) => {
@@ -187,6 +207,19 @@ export function App() {
     [mutate, say],
   );
 
+  const loadStartingList = useCallback(async () => {
+    setSeeding(true);
+    try {
+      const { added } = await api.seed();
+      await refresh();
+      say(added > 0 ? `Loaded ${added} movies and shows!` : "The starting list was already loaded.");
+    } catch {
+      say("Could not load the starting list. Try again?", "bad");
+    } finally {
+      setSeeding(false);
+    }
+  }, [refresh, say]);
+
   const entries = useMemo(
     () => (library ? buildList(library, status, kind, lingering) : []),
     [library, status, kind, lingering],
@@ -200,17 +233,7 @@ export function App() {
     <div className="page">
       <header className="top">
         <div className="brand-row">
-          <h1 className="brand" aria-label="I heart Movies">
-            <span aria-hidden="true">I</span>
-            <svg className="heart" viewBox="0 0 32 30" aria-hidden="true">
-              <path d="M16 28.5C5.5 20.6 1.5 15.2 1.5 9.6 1.5 5 5 1.5 9.3 1.5c2.7 0 5.2 1.4 6.7 3.7 1.5-2.3 4-3.7 6.7-3.7 4.3 0 7.8 3.5 7.8 8.1 0 5.6-4 11-14.5 18.9z" />
-            </svg>
-            <span className="brand-word" aria-hidden="true">
-              {"Movies".split("").map((ch, i) => (
-                <span key={i}>{ch}</span>
-              ))}
-            </span>
-          </h1>
+          <Brand />
           {counts && (
             <p className="tally">
               <span className="tally-seen">
@@ -276,8 +299,16 @@ export function App() {
               </div>
             </nav>
 
-            {!library && !loadFailed && <p className="quiet-note center">Getting our list…</p>}
-            {loadFailed && (
+            {!library && !loadFailed && !denied && <p className="quiet-note center">Getting our list…</p>}
+            {denied && !library && (
+              <div className="empty">
+                <p>{denied}</p>
+                <button type="button" className="pill-button" onClick={() => void refresh()}>
+                  Try again
+                </button>
+              </div>
+            )}
+            {loadFailed && !denied && (
               <div className="empty">
                 <p>We could not load the list.</p>
                 <button type="button" className="pill-button" onClick={() => void refresh()}>
@@ -285,7 +316,16 @@ export function App() {
                 </button>
               </div>
             )}
-            {library && entries.length === 0 && (
+            {library && library.titles.length === 0 && (
+              <div className="empty">
+                <span className="empty-art" aria-hidden="true" />
+                <p>Our list is empty. Search above to add something, or start with the family list.</p>
+                <button type="button" className="pill-button" disabled={seeding} onClick={() => void loadStartingList()}>
+                  {seeding ? "Loading…" : "Load our starting list"}
+                </button>
+              </div>
+            )}
+            {library && library.titles.length > 0 && entries.length === 0 && (
               <div className="empty">
                 <span className="empty-art" aria-hidden="true" />
                 <p>{EMPTY[status]}</p>
@@ -312,6 +352,14 @@ export function App() {
           </a>
           . This product uses the TMDB API but is not endorsed or certified by TMDB.
         </p>
+        {email && (
+          <p className="foot-account">
+            Signed in as {email}.{" "}
+            <button type="button" className="link-button" onClick={onSignOut}>
+              Sign out
+            </button>
+          </p>
+        )}
       </footer>
 
       {detail && library && (

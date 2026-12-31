@@ -1,9 +1,9 @@
-// The app's operations: each one combines TMDB lookups with the local store.
+// The app's operations: each one combines TMDB lookups with the stored list.
+// TMDB is always called before `mutate`, because a change may be retried.
 
-import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
 import seedData from "@/seed/seed.json";
-import * as store from "./store";
+import * as model from "./model";
+import { persistence } from "./persistence";
 import * as tmdb from "./tmdb";
 import type {
   AddTitleRequest,
@@ -13,16 +13,6 @@ import type {
   SeriesDetail,
   UpdateTitleRequest,
 } from "./types";
-
-const globalForDb = globalThis as unknown as { __ihmDb?: DatabaseSync };
-
-export function db(): DatabaseSync {
-  if (!globalForDb.__ihmDb) {
-    const dir = process.env.DATA_DIR || join(process.cwd(), "data");
-    globalForDb.__ihmDb = store.openDb(join(dir, "iheartmovies.db"));
-  }
-  return globalForDb.__ihmDb;
-}
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
@@ -47,63 +37,76 @@ function toResults(items: tmdb.TmdbSummary[], inLibrary: Set<string>): SearchRes
     year: yearOf(s.releaseDate),
     overview: s.overview,
     posterPath: s.posterPath,
-    inLibrary: inLibrary.has(store.titleId(s.mediaType, s.tmdbId)),
+    inLibrary: inLibrary.has(model.titleId(s.mediaType, s.tmdbId)),
   }));
 }
 
-export function getLibrary(): Library {
-  return store.readLibrary(db());
+/** Runs a change and answers with the whole list as it stands afterwards. */
+async function change(fn: (draft: model.State) => void): Promise<Library> {
+  return persistence().mutate((draft) => {
+    fn(draft);
+    return model.toLibrary(draft);
+  });
+}
+
+export async function getLibrary(): Promise<Library> {
+  return model.toLibrary(await persistence().read());
 }
 
 export async function searchTmdb(query: string): Promise<SearchResult[]> {
   const q = query.trim();
   if (!q) return [];
-  return toResults(await tmdb.search(q), store.titleIds(db()));
+  const [found, state] = await Promise.all([tmdb.search(q), persistence().read()]);
+  return toResults(found, model.titleIds(state));
 }
 
 export async function addTitle(req: AddTitleRequest): Promise<Library> {
-  const d = await tmdb.details(req.mediaType, req.tmdbId);
-  store.insertTitle(db(), d, { seen: req.seen, holiday: req.holiday });
+  const first = await tmdb.details(req.mediaType, req.tmdbId);
+  const all = [first];
 
-  if (req.wholeSeries && d.collection) {
+  if (req.wholeSeries && first.collection) {
     const today = new Date().toISOString().slice(0, 10);
-    const have = store.titleIds(db());
-    const parts = (await tmdb.collection(d.collection.id)).parts.filter(
-      (p) => p.releaseDate && p.releaseDate <= today && !have.has(store.titleId("movie", p.tmdbId)),
+    const have = model.titleIds(await persistence().read());
+    const parts = (await tmdb.collection(first.collection.id)).parts.filter(
+      (p) =>
+        p.tmdbId !== first.tmdbId &&
+        p.releaseDate &&
+        p.releaseDate <= today &&
+        !have.has(model.titleId("movie", p.tmdbId)),
     );
-    const all = await mapLimit(parts, 4, (p) => tmdb.movieDetails(p.tmdbId));
-    for (const part of all) store.insertTitle(db(), part, { seen: req.seen, holiday: req.holiday });
+    all.push(...(await mapLimit(parts, 4, (p) => tmdb.movieDetails(p.tmdbId))));
   }
-  return getLibrary();
+
+  return change((draft) => {
+    for (const d of all) model.insertTitle(draft, d, { seen: req.seen, holiday: req.holiday });
+  });
 }
 
-export function updateTitle(id: string, req: UpdateTitleRequest): Library {
-  let seriesId = req.seriesId;
-  if (req.seriesName !== undefined) seriesId = store.ensureSeries(db(), { name: req.seriesName });
-  store.updateTitle(db(), id, { seen: req.seen, holiday: req.holiday, seriesId });
-  return getLibrary();
+export function updateTitle(id: string, req: UpdateTitleRequest): Promise<Library> {
+  return change((draft) => {
+    const seriesId = req.seriesName !== undefined ? model.ensureSeries(draft, { name: req.seriesName }) : req.seriesId;
+    model.updateTitle(draft, id, { seen: req.seen, holiday: req.holiday, seriesId });
+  });
 }
 
-export function setSeasonSeen(id: string, seasonNumber: number, seen: boolean): Library {
-  store.setSeasonSeen(db(), id, seasonNumber, seen);
-  return getLibrary();
+export function setSeasonSeen(id: string, seasonNumber: number, seen: boolean): Promise<Library> {
+  return change((draft) => model.setSeasonSeen(draft, id, seasonNumber, seen));
 }
 
-export function removeTitle(id: string): Library {
-  store.removeTitle(db(), id);
-  return getLibrary();
+export function removeTitle(id: string): Promise<Library> {
+  return change((draft) => model.removeTitle(draft, id));
 }
 
-export function renameSeries(id: string, name: string): Library {
-  store.renameSeries(db(), id, name);
-  return getLibrary();
+export function renameSeries(id: string, name: string): Promise<Library> {
+  return change((draft) => model.renameSeries(draft, id, name));
 }
 
 export async function seriesDetail(id: string): Promise<SeriesDetail> {
-  const series = store.getSeries(db(), id);
+  const state = await persistence().read();
+  const series = model.getSeries(state, id);
   if (series.tmdbCollectionId == null) return { series, missing: [] };
   const parts = (await tmdb.collection(series.tmdbCollectionId)).parts.filter((p) => p.releaseDate);
-  return { series, missing: toResults(parts, store.titleIds(db())).filter((p) => !p.inLibrary) };
+  return { series, missing: toResults(parts, model.titleIds(state)).filter((p) => !p.inLibrary) };
 }
 
 interface SeedFile {
@@ -112,23 +115,33 @@ interface SeedFile {
 }
 
 /** Loads the family's starting list. Runs once; later calls change nothing unless forced. */
-export async function seed(force = false): Promise<{ seeded: boolean; added: number; library: Library }> {
-  if (!force && store.getMeta(db(), "seeded_at")) return { seeded: false, added: 0, library: getLibrary() };
+export async function seed(force = false): Promise<{ seeded: boolean; added: number }> {
+  const before = await persistence().read();
+  if (!force && before.meta.seededAt) return { seeded: false, added: 0 };
+
   const file = seedData as SeedFile;
-  const have = store.titleIds(db());
-  const todo = file.titles.filter((t) => !have.has(store.titleId(t.mediaType, t.tmdbId)));
+  for (const entry of file.titles) {
+    if (entry.series && !file.series.some((s) => s.key === entry.series)) {
+      throw new Error(`Seed names an unknown series: ${entry.series}`);
+    }
+  }
+  const have = model.titleIds(before);
+  const todo = file.titles.filter((t) => !have.has(model.titleId(t.mediaType, t.tmdbId)));
   const fetched = await mapLimit(todo, 6, (t) => tmdb.details(t.mediaType as MediaType, t.tmdbId));
 
-  let added = 0;
-  fetched.forEach((d, i) => {
-    const entry = todo[i]!;
-    const spec = entry.series ? file.series.find((s) => s.key === entry.series) : undefined;
-    if (entry.series && !spec) throw new Error(`Seed names an unknown series: ${entry.series}`);
-    const seriesId = spec
-      ? store.ensureSeries(db(), { name: spec.name, tmdbCollectionId: spec.tmdbCollectionId })
-      : undefined;
-    if (store.insertTitle(db(), d, { seen: entry.seen, holiday: entry.holiday, seriesId })) added++;
+  return persistence().mutate((draft) => {
+    // Someone else may have loaded it while we were fetching.
+    if (!force && draft.meta.seededAt) return { seeded: false, added: 0 };
+    let added = 0;
+    fetched.forEach((d, i) => {
+      const entry = todo[i]!;
+      const spec = entry.series ? file.series.find((s) => s.key === entry.series) : undefined;
+      const seriesId = spec
+        ? model.ensureSeries(draft, { name: spec.name, tmdbCollectionId: spec.tmdbCollectionId })
+        : undefined;
+      if (model.insertTitle(draft, d, { seen: entry.seen, holiday: entry.holiday, seriesId })) added++;
+    });
+    draft.meta.seededAt = new Date().toISOString();
+    return { seeded: true, added };
   });
-  store.setMeta(db(), "seeded_at", new Date().toISOString());
-  return { seeded: true, added, library: getLibrary() };
 }

@@ -4,7 +4,7 @@ import { addTitle } from "@/lib/library";
 export const dynamic = "force-dynamic";
 
 export function POST(req: Request) {
-  return respond(async () => {
+  return respond(req, async () => {
     const body = await jsonBody(req);
     const { tmdbId, mediaType } = body;
     if (typeof tmdbId !== "number" || !Number.isInteger(tmdbId) || tmdbId <= 0) {

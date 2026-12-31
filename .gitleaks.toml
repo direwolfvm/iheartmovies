@@ -1,0 +1,13 @@
+# Secret-scanning configuration for the CI "Secret scan" job.
+title = "I Heart Movies"
+
+[extend]
+useDefault = true
+
+# The Firebase client API key is a public identifier that ships to every
+# browser and app (web/deploy-env.yaml, served at /api/config). It is limited
+# to the sign-in APIs and is not a credential. Only this one key is allowed,
+# so any other key that appears is still reported.
+[allowlist]
+description = "Public sign-in client key for the iheartmovies tenant"
+regexes = ['''AIzaSyA13TrvRfYhWLriGAITowcFvruGjKHJKvA''']

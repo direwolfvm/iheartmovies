@@ -1,0 +1,4 @@
+GOOGLE_CLOUD_PROJECT: "permitting-ai-helper"
+FIRESTORE_DATABASE: "iheartmovies"
+FIREBASE_TENANT_ID: "iheartmovies-yfz4d"
+FIREBASE_API_KEY: "AIzaSyA13TrvRfYhWLriGAITowcFvruGjKHJKvA"

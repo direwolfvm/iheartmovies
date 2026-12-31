@@ -83,3 +83,11 @@ export interface UpdateTitleRequest {
   /** Move into a series with this name, creating it if needed. */
   seriesName?: string;
 }
+
+/** Served without sign-in at /api/config so clients know how to sign in. */
+export interface PublicConfig {
+  /** "firebase" when hosted; "dev" when the server runs locally without sign-in. */
+  authMode: "firebase" | "dev";
+  apiKey: string;
+  tenantId: string;
+}

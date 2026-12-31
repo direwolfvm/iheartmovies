@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export function PATCH(req: Request, { params }: Ctx) {
-  return respond(async () => {
+  return respond(req, async () => {
     const { id } = await params;
     const body = await jsonBody(req);
     const { seriesId, seriesName } = body;
@@ -25,6 +25,6 @@ export function PATCH(req: Request, { params }: Ctx) {
   });
 }
 
-export function DELETE(_req: Request, { params }: Ctx) {
-  return respond(async () => removeTitle((await params).id));
+export function DELETE(req: Request, { params }: Ctx) {
+  return respond(req, async () => removeTitle((await params).id));
 }
