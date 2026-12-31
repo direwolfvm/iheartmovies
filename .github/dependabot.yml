@@ -1,0 +1,30 @@
+# Baseline Dependabot config for direwolfvm apps (see playbooks/dependabot.md in direwolfvm/operator).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      # Wait for a release to be 5 days old. Security updates are not delayed.
+      default-days: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Majors are planned upgrade waves across apps, not weekly PRs.
+      # npm audit in CI still catches anything this hides.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      # One PR for every action update, majors included (they are SHA-pinned and usually drop-in).
+      actions:
+        patterns: ["*"]

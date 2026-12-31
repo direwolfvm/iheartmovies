@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# node / next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# local data
+web/data/
+
+# xcode
+ios/build/
+ios/DerivedData/
+xcuserdata/
+*.xcuserstate
+
+.DS_Store
