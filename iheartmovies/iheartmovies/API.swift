@@ -80,9 +80,9 @@ enum API {
         guard (200..<300).contains(status) else {
             let detail = (try? JSONDecoder().decode(Failure.self, from: data))?.error
             if token != nil, status == 401 {
-                await Account.shared.expire()
+                Account.shared.expire()
             } else if token != nil, status == 403 {
-                await Account.shared.refuse(detail ?? "This account can't open the family's list.")
+                Account.shared.refuse(detail ?? "This account can't open the family's list.")
             }
             throw APIError(message: detail ?? "The server said no (\(status)).", status: status)
         }

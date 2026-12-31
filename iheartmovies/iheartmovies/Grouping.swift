@@ -127,7 +127,7 @@ enum Grouping {
             guard let series = seriesByID[sid], let all = bySeries[sid] else { continue }
             items.append(.group(SeriesGroup(
                 series: series,
-                members: members.sorted(by: byRelease),
+                members: members.sorted { byRelease($0, $1) },
                 seenCount: all.filter(\.seen).count,
                 total: all.count
             )))

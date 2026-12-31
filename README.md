@@ -5,7 +5,8 @@ Built for two young movie fans, so it is bright, big-buttoned and fun to cross t
 
 - **`web/`** — the web app and the API (Next.js, TypeScript). Hosted on Cloud Run with the list in
   Firestore; on the Mac the list is a JSON file.
-- **`ios/`** — the native iPhone/iPad app (SwiftUI). It talks to the same API.
+- **`iheartmovies/`** — the native iPhone/iPad app (SwiftUI, Xcode project `iheartmovies.xcodeproj`).
+  It talks to the same API.
 
 Live at <https://iheartmovies-650621702399.us-east4.run.app>. Only family members on the list can sign in.
 
@@ -55,7 +56,8 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
 ## Run the iOS app
 
-Open `ios/IHeartMovies.xcodeproj` in Xcode and run it. It uses the live server by default and asks
+Open `iheartmovies/iheartmovies.xcodeproj` in Xcode and run it (iOS 17 or later; bundle id
+`com.herbertindustries.iheartmovies`). It uses the live server by default and asks
 you to sign in. To use a server on the Mac instead, change the address in the app's settings to
 `http://127.0.0.1:8710` (the simulator can reach it); a local server needs no sign-in.
 

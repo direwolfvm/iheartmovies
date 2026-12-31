@@ -14,8 +14,8 @@ next-env.d.ts
 web/data/
 
 # xcode
-ios/build/
-ios/DerivedData/
+iheartmovies/build/
+iheartmovies/DerivedData/
 xcuserdata/
 *.xcuserstate
 
